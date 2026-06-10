@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>タロット大アルカナ・日替わり 1 枚引き</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .card-flip { perspective: 1000px; }
+  .card-inner { transition: transform 0.8s; transform-style: preserve-3d; }
+  .focus-ring:focus { outline: 2px solid #fbbf24; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-gradient-to-b from-indigo-950 via-purple-900 to-indigo-950 min-h-screen text-amber-50">
+<div class="max-w-3xl mx-auto p-4 sm:p-6">
+  <header class="text-center mb-4">
+    <h1 class="text-2xl sm:text-3xl font-bold text-amber-200">タロット大アルカナ 日替わり 1 枚引き</h1>
+    <p class="text-sm text-amber-100/70 mt-1" id="today-date"></p>
+  </header>
+
+  <div class="bg-amber-100 text-amber-900 border-2 border-amber-400 rounded-lg p-3 mb-4 text-center font-semibold">
+    占いは娯楽です・科学的根拠はありません
+  </div>
+
+  <main class="bg-indigo-900/60 backdrop-blur rounded-xl shadow-2xl p-4 sm:p-6 border border-purple-400/30">
+    <div class="flex flex-col items-center">
+      <div id="card-display" class="mb-4"></div>
+      <h2 id="card-name" class="text-xl font-bold text-amber-200 mb-1"></h2>
+      <p id="card-orientation" class="text-sm mb-3"></p>
+      <div class="bg-indigo-950/60 rounded p-3 w-full">
+        <h3 class="font-semibold text-amber-200 mb-1">意味</h3>
+        <p id="card-meaning" class="text-sm leading-relaxed"></p>
+        <h3 class="font-semibold text-amber-200 mt-2 mb-1">キーワード</h3>
+        <p id="card-keywords" class="text-sm"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 w-full mt-3">
+        <div class="bg-indigo-950/60 rounded p-2 text-center">
+          <p class="text-xs text-amber-100/70">ラッキーカラー</p>
+          <div class="flex items-center justify-center gap-2 mt-1">
+            <span id="lucky-color-swatch" class="inline-block w-6 h-6 rounded-full border border-amber-200"></span>
+            <span id="lucky-color-name" class="text-sm font-mono"></span>
+          </div>
+        </div>
+        <div class="bg-indigo-950/60 rounded p-2 text-center">
+          <p class="text-xs text-amber-100/70">ラッキー数字</p>
+          <p id="lucky-number" class="text-2xl font-bold text-amber-300 mt-1"></p>
+        </div>
+      </div>
+      <button id="fav-btn" aria-label="お気に入りに追加" class="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-indigo-950 font-semibold rounded focus-ring">★ お気に入りに追加</button>
+    </div>
+  </main>
+
+  <section class="mt-6 bg-indigo-900/40 rounded-xl p-4 border border-purple-400/20">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-bold text-amber-200">履歴（最新 30 日）</h2>
+      <button id="clear-history" aria-label="履歴クリア" class="text-xs px-2 py-1 bg-red-800 hover:bg-red-700 rounded focus-ring">クリア</button>
+    </div>
+    <ul id="history-list" class="text-sm space-y-1 max-h-60 overflow-y-auto"></ul>
+  </section>
+
+  <section class="mt-4 bg-indigo-900/40 rounded-xl p-4 border border-purple-400/20">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="text-lg font-bold text-amber-200">お気に入り（最大 30 件）</h2>
+      <button id="clear-favs" aria-label="お気に入りクリア" class="text-xs px-2 py-1 bg-red-800 hover:bg-red-700 rounded focus-ring">クリア</button>
+    </div>
+    <ul id="fav-list" class="text-sm space-y-1 max-h-60 overflow-y-auto"></ul>
+  </section>
+
+  <footer class="text-center text-xs text-amber-100/50 mt-6">
+    <p>注記: 占いは娯楽用途・科学的根拠なし。重要な意思決定は専門家にご相談ください。</p>
+  </footer>
+</div>
+
+<script>
+const STORAGE_KEY = 'tarot-major-v1';
+const ARCANA = [
+  {n:0, name:'愚者', up:'新しい始まり・自由・無邪気', down:'軽率・無計画・現実逃避', kw:'冒険,純粋,可能性'},
+  {n:1, name:'魔術師', up:'創造・才能・実行力', down:'迷い・誤用・未熟', kw:'技術,意志,開始'},
+  {n:2, name:'女教皇', up:'直感・知性・内省', down:'冷淡・秘密・無関心', kw:'神秘,知恵,静寂'},
+  {n:3, name:'女帝', up:'豊穣・愛情・創造性', down:'過保護・浪費・停滞', kw:'母性,豊かさ,育成'},
+  {n:4, name:'皇帝', up:'統率・安定・責任', down:'独裁・頑固・抑圧', kw:'権威,秩序,父性'},
+  {n:5, name:'教皇', up:'伝統・助言・信頼', down:'偏見・束縛・形式主義', kw:'導き,規範,精神性'},
+  {n:6, name:'恋人', up:'愛・選択・調和', down:'迷い・別離・浮気', kw:'愛情,結合,決断'},
+  {n:7, name:'戦車', up:'勝利・前進・意志', down:'暴走・失敗・自制不能', kw:'推進,挑戦,征服'},
+  {n:8, name:'力', up:'勇気・忍耐・優しさ', down:'弱気・無力・暴力', kw:'内面の強さ,慈愛'},
+  {n:9, name:'隠者', up:'探求・賢明・内省', down:'孤立・頑迷・閉鎖', kw:'孤独,知恵,内観'},
+  {n:10, name:'運命の輪', up:'転機・好機・流れ', down:'停滞・悪運・反復', kw:'変化,循環,運命'},
+  {n:11, name:'正義', up:'公正・均衡・誠実', down:'不公平・偏見・誤審', kw:'公平,判断,責任'},
+  {n:12, name:'吊られた男', up:'忍耐・修行・視点転換', down:'徒労・犠牲・停滞', kw:'試練,献身,逆転'},
+  {n:13, name:'死神', up:'終わり・再生・変容', down:'停滞・恐れ・執着', kw:'終焉,刷新,変革'},
+  {n:14, name:'節制', up:'調和・節度・融合', down:'不調和・浪費・対立', kw:'調整,融合,中庸'},
+  {n:15, name:'悪魔', up:'欲望・誘惑・束縛', down:'解放・自覚・脱却', kw:'執着,欲望,束縛'},
+  {n:16, name:'塔', up:'崩壊・衝撃・覚醒', down:'回避・遅延・余震', kw:'破壊,啓示,激変'},
+  {n:17, name:'星', up:'希望・理想・癒し', down:'失望・幻滅・停滞', kw:'希望,夢,導き'},
+  {n:18, name:'月', up:'不安・幻想・直感', down:'混乱・嘘・覚醒', kw:'神秘,潜在,曖昧'},
+  {n:19, name:'太陽', up:'成功・喜び・活力', down:'空回り・遅延・傲慢', kw:'歓喜,生命力,栄光'},
+  {n:20, name:'審判', up:'復活・覚醒・呼び声', down:'後悔・停滞・拒絶', kw:'再生,決断,目覚め'},
+  {n:21, name:'世界', up:'完成・達成・統合', down:'未完成・停滞・固執', kw:'完結,統合,到達'}
+];
+
+function svgFor(card, reversed){
+  const rot = reversed ? 180 : 0;
+  const symbols = [
+    `<circle cx="60" cy="60" r="20" fill="#fbbf24"/><path d="M40 90 L60 60 L80 90" stroke="#fbbf24" stroke-width="3" fill="none"/>`,
+    `<rect x="45" y="35" width="30" height="60" fill="none" stroke="#fbbf24" stroke-width="3"/><circle cx="60" cy="45" r="5" fill="#fbbf24"/>`,
+    `<path d="M60 30 Q40 60 60 90 Q80 60 60 30" fill="#a78bfa" opacity="0.6"/><circle cx="60" cy="60" r="8" fill="#fbbf24"/>`,
+    `<path d="M60 30 L70 55 L95 55 L75 70 L82 95 L60 80 L38 95 L45 70 L25 55 L50 55 Z" fill="#fbbf24"/>`,
+    `<rect x="35" y="40" width="50" height="55" fill="none" stroke="#fbbf24" stroke-width="3"/><path d="M35 40 L60 25 L85 40" stroke="#fbbf24" stroke-width="3" fill="none"/>`,
+    `<circle cx="60" cy="50" r="15" fill="none" stroke="#fbbf24" stroke-width="3"/><path d="M50 70 L70 70 L65 95 L55 95 Z" fill="#fbbf24"/>`,
+    `<path d="M40 50 Q50 30 60 50 Q70 30 80 50 Q70 80 60 90 Q50 80 40 50" fill="#f472b6"/>`,
+    `<rect x="30" y="55" width="60" height="30" fill="#fbbf24"/><circle cx="45" cy="90" r="6" fill="#1e1b4b"/><circle cx="75" cy="90" r="6" fill="#1e1b4b"/>`,
+    `<path d="M60 25 C40 25 30 50 60 95 C90 50 80 25 60 25" fill="#fbbf24" opacity="0.7"/>`,
+    `<circle cx="60" cy="40" r="10" fill="#fbbf24"/><path d="M55 50 L55 95 M65 50 L65 95 M50 70 L70 70" stroke="#fbbf24" stroke-width="2"/>`,
+    `<circle cx="60" cy="60" r="30" fill="none" stroke="#fbbf24" stroke-width="3"/><path d="M60 30 L60 90 M30 60 L90 60" stroke="#fbbf24" stroke-width="2"/>`,
+    `<path d="M40 30 L80 30 L70 60 L80 90 L40 90 L50 60 Z" fill="none" stroke="#fbbf24" stroke-width="3"/>`,
+    `<line x1="30" y1="40" x2="90" y2="40" stroke="#fbbf24" stroke-width="3"/><circle cx="60" cy="70" r="15" fill="#fbbf24"/>`,
+    `<path d="M30 60 L50 30 L70 50 L90 30 L90 90 L30 90 Z" fill="#7c3aed"/><circle cx="50" cy="70" r="3" fill="#fbbf24"/>`,
+    `<path d="M30 60 Q60 30 90 60 Q60 90 30 60" fill="none" stroke="#fbbf24" stroke-width="3"/><circle cx="60" cy="60" r="5" fill="#fbbf24"/>`,
+    `<circle cx="60" cy="55" r="20" fill="#7c2d12"/><path d="M40 50 L50 35 M80 50 L70 35" stroke="#fbbf24" stroke-width="3"/>`,
+    `<rect x="45" y="30" width="30" height="60" fill="#78350f"/><path d="M40 25 L80 25 L60 15 Z" fill="#f59e0b"/><path d="M50 50 L70 50 M50 65 L70 65" stroke="#fbbf24" stroke-width="2"/>`,
+    `<path d="M60 25 L65 45 L85 45 L70 58 L75 78 L60 68 L45 78 L50 58 L35 45 L55 45 Z" fill="#fbbf24"/><circle cx="60" cy="90" r="5" fill="#a78bfa"/>`,
+    `<circle cx="60" cy="55" r="22" fill="#1e293b" stroke="#fbbf24" stroke-width="3"/><circle cx="50" cy="50" r="3" fill="#fbbf24"/><circle cx="68" cy="58" r="2" fill="#fbbf24"/>`,
+    `<circle cx="60" cy="55" r="22" fill="#fbbf24"/><path d="M60 20 L60 30 M60 80 L60 90 M20 55 L30 55 M90 55 L80 55 M30 30 L35 35 M85 80 L80 75 M30 80 L35 75 M85 30 L80 35" stroke="#fbbf24" stroke-width="3"/>`,
+    `<path d="M30 80 L60 30 L90 80 Z" fill="none" stroke="#fbbf24" stroke-width="3"/><circle cx="60" cy="60" r="5" fill="#fbbf24"/>`,
+    `<circle cx="60" cy="60" r="28" fill="none" stroke="#fbbf24" stroke-width="3"/><path d="M45 60 L55 75 L80 45" stroke="#fbbf24" stroke-width="3" fill="none"/>`
+  ];
+  return `<svg viewBox="0 0 120 180" width="160" height="240" style="transform:rotate(${rot}deg);transition:transform 0.5s">
+    <rect x="5" y="5" width="110" height="170" rx="8" fill="#1e1b4b" stroke="#fbbf24" stroke-width="3"/>
+    <text x="60" y="25" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="bold">${card.n}</text>
+    <g transform="translate(0,30)">${symbols[card.n]}</g>
+    <text x="60" y="165" text-anchor="middle" fill="#fbbf24" font-size="11">${card.name}</text>
+  </svg>`;
+}
+
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return Math.abs(h);}
+function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function loadState(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||{history:[],favs:[]};}catch{return{history:[],favs:[]};}}
+function saveState(s){localStorage.setItem(STORAGE_KEY,JSON.stringify(s));}
+
+function drawToday(){
+  const dateK = todayKey();
+  const seed = hashStr(dateK);
+  const idx = seed % 22;
+  const reversed = ((seed >> 5) & 1) === 1;
+  const card = ARCANA[idx];
+  const hue = seed % 360;
+  const luckyColor = `hsl(${hue},70%,55%)`;
+  const luckyNumber = (seed % 100) + 1;
+
+  document.getElementById('today-date').textContent = dateK + '（' + ['日','月','火','水','木','金','土'][new Date().getDay()] + '）';
+  document.getElementById('card-display').innerHTML = svgFor(card, reversed);
+  document.getElementById('card-name').textContent = `${card.n}. ${card.name}`;
+  const orient = document.getElementById('card-orientation');
+  orient.textContent = reversed ? '逆位置' : '正位置';
+  orient.className = reversed ? 'text-sm mb-3 text-rose-300 font-semibold' : 'text-sm mb-3 text-emerald-300 font-semibold';
+  document.getElementById('card-meaning').textContent = reversed ? card.down : card.up;
+  document.getElementById('card-keywords').textContent = card.kw;
+  document.getElementById('lucky-color-swatch').style.background = luckyColor;
+  document.getElementById('lucky-color-name').textContent = luckyColor;
+  document.getElementById('lucky-number').textContent = luckyNumber;
+
+  const state = loadState();
+  if(!state.history.find(h=>h.date===dateK)){
+    state.history.unshift({date:dateK, n:card.n, name:card.name, reversed, color:luckyColor, num:luckyNumber});
+    state.history = state.history.slice(0,30);
+    saveState(state);
+  }
+  renderLists();
+
+  document.getElementById('fav-btn').onclick = ()=>{
+    const s = loadState();
+    if(s.favs.find(f=>f.date===dateK)){alert('既にお気に入りに登録済みです');return;}
+    s.favs.unshift({date:dateK, n:card.n, name:card.name, reversed, color:luckyColor, num:luckyNumber});
+    s.favs = s.favs.slice(0,30);
+    saveState(s);
+    renderLists();
+  };
+}
+
+function renderLists(){
+  const s = loadState();
+  document.getElementById('history-list').innerHTML = s.history.map(h=>`<li class="bg-indigo-950/40 rounded px-2 py-1"><span class="font-mono text-amber-200">${h.date}</span> ${h.n}.${h.name}（${h.reversed?'逆':'正'}）#${h.num}</li>`).join('') || '<li class="text-amber-100/50">履歴はまだありません</li>';
+  document.getElementById('fav-list').innerHTML = s.favs.map(f=>`<li class="bg-indigo-950/40 rounded px-2 py-1"><span class="font-mono text-amber-200">${f.date}</span> ${f.n}.${f.name}（${f.reversed?'逆':'正'}）#${f.num}</li>`).join('') || '<li class="text-amber-100/50">お気に入りはまだありません</li>';
+}
+
+document.getElementById('clear-history').onclick = ()=>{if(confirm('履歴を全削除しますか？')){const s=loadState();s.history=[];saveState(s);renderLists();}};
+document.getElementById('clear-favs').onclick = ()=>{if(confirm('お気に入りを全削除しますか？')){const s=loadState();s.favs=[];saveState(s);renderLists();}};
+
+drawToday();
+</script>
+</body>
+</html>
